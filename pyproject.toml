@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"
 license-files = ["LICENSE"]
-authors = [{ name = "Paul", email = "git-commits@sudo-it.nl" }]
+authors = [{ name = "shebang42", email = "git-commits@sudo-it.nl" }]
 keywords = ["claude", "claude-code", "keychain", "credentials", "macos", "cli"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -24,9 +24,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/paul/claude-switch"
-Repository = "https://github.com/paul/claude-switch"
-Issues = "https://github.com/paul/claude-switch/issues"
+Homepage = "https://github.com/shebang42/claude-switch"
+Repository = "https://github.com/shebang42/claude-switch"
+Issues = "https://github.com/shebang42/claude-switch/issues"
 
 [project.scripts]
 claude-switch = "claude_switch.cli:cli"

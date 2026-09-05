@@ -32,7 +32,7 @@ exception is `export`, which copies by definition and says so before it runs.
 ## Install
 
 ```sh
-uv tool install git+https://github.com/<you>/claude-switch
+uv tool install git+https://github.com/shebang42/claude-switch
 ```
 
 Or from a local checkout:
