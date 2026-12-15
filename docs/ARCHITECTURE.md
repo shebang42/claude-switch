@@ -150,6 +150,11 @@ owns them. `adopt` is the way out.
 **Never write an empty payload.** Both keychain backends refuse. An empty
 write would look like a successful move while destroying the credential.
 
+**Storage failures are errors, not tracebacks.** The CLI group catches
+`KeychainError` and `OSError` (a slot, the state file, `~/.claude.json` or an
+export destination that cannot be read or written) and exits 1 with
+`Error: <reason>`. Every other exception still propagates, since it is a bug.
+
 ## Durability
 
 Every file this tool writes goes out through the same pattern: write to a

@@ -7,6 +7,7 @@ from pathlib import Path
 import click
 
 from claude_switch.credsfile import CredentialsFile, default_credentials_path
+from claude_switch.keychain import KeychainError
 from claude_switch.store import AccountStore, StoreError
 
 
@@ -16,7 +17,25 @@ def _fail(message: str) -> None:
     sys.exit(1)
 
 
-@click.group()
+class _ReportingGroup(click.Group):
+    """Command group that reports storage failures as an error message.
+
+    A credential slot, the state file, ``~/.claude.json`` or an export
+    destination that cannot be read or written (permissions, a full disk) is a
+    condition of the user's machine, not a bug, so it exits 1 with
+    ``Error: <reason>`` instead of a traceback. Any other exception propagates.
+    """
+
+    def invoke(self, ctx: click.Context) -> object:
+        """Run the command, turning ``KeychainError`` and ``OSError`` into an error."""
+        try:
+            return super().invoke(ctx)
+        except (KeychainError, OSError) as exc:
+            _fail(str(exc))
+            return None
+
+
+@click.group(cls=_ReportingGroup)
 @click.pass_context
 def cli(ctx: click.Context) -> None:
     """Switch between Claude Code subscription accounts.

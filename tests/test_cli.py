@@ -12,7 +12,9 @@ import pytest
 from click.testing import CliRunner
 
 from claude_switch.cli import cli
-from claude_switch.keychain import LIVE_SERVICE, InMemoryKeychain, stash_service
+from claude_switch.config import ClaudeConfig
+from claude_switch.keychain import LIVE_SERVICE, FileKeychain, InMemoryKeychain, stash_service
+from claude_switch.state import StateFile
 from claude_switch.store import AccountStore
 from tests.factories import credential_payload, oauth_account
 
@@ -353,3 +355,93 @@ def test_add_refuses_when_the_live_account_is_unattributable(invoke, keychain: I
     result = invoke("add", "work")
     assert result.exit_code == 1
     assert "unrecognised account" in result.output
+
+
+# --- storage failures are reported, not dumped as a traceback -------------
+
+
+@pytest.fixture
+def file_store(tmp_path: Path) -> tuple[AccountStore, FileKeychain]:
+    home = tmp_path / "home"
+    backend = FileKeychain(
+        live_path=home / ".claude" / ".credentials.json",
+        stash_dir=home / ".config" / "claude-switch" / "stash",
+    )
+    config = home / ".claude.json"
+    config.parent.mkdir(parents=True)
+    config.write_text(json.dumps({"oauthAccount": oauth_account()}))
+    store = AccountStore(
+        keychain=backend,
+        state=StateFile(home / ".config" / "claude-switch" / "state.json"),
+        config=ClaudeConfig(config),
+        session_check=lambda: [],
+    )
+    return store, backend
+
+
+def _assert_clean_error(result, fragment: str) -> None:
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit)
+    assert result.output.startswith("Error: ")
+    assert fragment in result.output
+    assert "Traceback" not in result.output
+
+
+def test_an_unreadable_credentials_file_is_an_error_message(runner, file_store):
+    store, backend = file_store
+    backend.write(LIVE_SERVICE, credential_payload())
+    backend.live_path.chmod(0o000)
+    try:
+        result = runner.invoke(cli, ["status"], obj=store)
+    finally:
+        backend.live_path.chmod(0o600)
+    _assert_clean_error(result, "cannot read credential slot")
+
+
+def test_an_unwritable_state_directory_is_an_error_message(runner, file_store):
+    store, backend = file_store
+    backend.write(LIVE_SERVICE, credential_payload())
+    store.state.path.parent.mkdir(parents=True)
+    store.state.path.parent.chmod(0o500)
+    try:
+        result = runner.invoke(cli, ["adopt", "private"], obj=store)
+    finally:
+        store.state.path.parent.chmod(0o700)
+    _assert_clean_error(result, "Permission denied")
+
+
+def test_an_unwritable_stash_aborts_a_switch_with_the_live_account_in_place(runner, file_store):
+    store, backend = file_store
+    backend.write(LIVE_SERVICE, credential_payload(access_token="personal-token"))
+    store.adopt("personal")
+    backend.write(stash_service("work"), credential_payload(access_token="work-token"))
+    state = store.state.load()
+    state.accounts["work"] = state.accounts["personal"].model_copy(update={"alias": "work"})
+    store.state.save(state)
+    backend.stash_dir.chmod(0o500)
+    try:
+        result = runner.invoke(cli, ["switch", "work"], obj=store)
+    finally:
+        backend.stash_dir.chmod(0o700)
+    _assert_clean_error(result, "failed to write credential slot")
+    assert backend.read(LIVE_SERVICE) == credential_payload(access_token="personal-token")
+
+
+def test_an_unwritable_export_destination_is_an_error_message(invoke, two_accounts, tmp_path: Path):
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        result = invoke("export", "--to", str(locked / ".credentials.json"), "--yes")
+    finally:
+        locked.chmod(0o700)
+    _assert_clean_error(result, "Permission denied")
+
+
+def test_a_bug_still_surfaces_as_an_exception(invoke, store: AccountStore, monkeypatch):
+    def broken() -> None:
+        raise RuntimeError("a bug, not a storage failure")
+
+    monkeypatch.setattr(store, "live_credentials", broken)
+    result = invoke("status")
+    assert isinstance(result.exception, RuntimeError)

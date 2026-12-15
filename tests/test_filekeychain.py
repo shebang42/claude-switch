@@ -126,6 +126,17 @@ def test_an_existing_stash_dir_is_tightened_to_owner_only(backend: FileKeychain,
     assert stat.S_IMODE(stash_dir.stat().st_mode) == 0o700
 
 
+def test_a_read_only_stash_dir_is_not_made_writable(backend: FileKeychain, stash_dir: Path):
+    stash_dir.mkdir(parents=True)
+    stash_dir.chmod(0o500)
+    try:
+        with pytest.raises(KeychainError, match="failed to write"):
+            backend.write(stash_service("work"), "payload")
+        assert stat.S_IMODE(stash_dir.stat().st_mode) == 0o500
+    finally:
+        stash_dir.chmod(0o700)
+
+
 def test_a_failed_write_raises_a_keychain_error(backend: FileKeychain, live_path: Path):
     live_path.parent.parent.mkdir(parents=True)
     live_path.parent.write_text("a file where the directory should be")

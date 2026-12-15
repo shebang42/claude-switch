@@ -14,6 +14,7 @@ one per place Claude Code keeps its credentials:
 """
 
 import hashlib
+import stat
 import subprocess
 import sys
 import unicodedata
@@ -39,6 +40,11 @@ _STDIN_LINE_LIMIT = 4096 - 64
 
 class KeychainError(RuntimeError):
     """Raised when a keychain operation fails."""
+
+
+def _reason(exc: Exception) -> str:
+    """The OS reason for ``exc`` without the path it repeats, else its message."""
+    return getattr(exc, "strerror", None) or str(exc)
 
 
 def stash_service(alias: str) -> str:
@@ -231,7 +237,7 @@ class FileKeychain:
         except FileNotFoundError:
             return None
         except (OSError, UnicodeDecodeError) as exc:
-            raise KeychainError(f"cannot read credential slot {path}: {exc}") from exc
+            raise KeychainError(f"cannot read credential slot {path}: {_reason(exc)}") from exc
         return payload if payload.strip() else None
 
     def write(self, service: str, payload: str) -> None:
@@ -241,11 +247,21 @@ class FileKeychain:
         path = self.path_for(service)
         try:
             if path.parent == self.stash_dir:
-                self.stash_dir.mkdir(mode=_STASH_DIR_MODE, parents=True, exist_ok=True)
-                self.stash_dir.chmod(_STASH_DIR_MODE)
+                self._prepare_stash_dir()
             CredentialsFile(path).write(payload)
         except OSError as exc:
-            raise KeychainError(f"failed to write credential slot {path}: {exc}") from exc
+            raise KeychainError(f"failed to write credential slot {path}: {_reason(exc)}") from exc
+
+    def _prepare_stash_dir(self) -> None:
+        """Create the stash directory owner-only, and strip group and other access.
+
+        Owner bits of an existing directory are left alone, so a directory the
+        owner made read-only stays read-only.
+        """
+        self.stash_dir.mkdir(mode=_STASH_DIR_MODE, parents=True, exist_ok=True)
+        mode = stat.S_IMODE(self.stash_dir.stat().st_mode)
+        if mode & ~_STASH_DIR_MODE:
+            self.stash_dir.chmod(mode & _STASH_DIR_MODE)
 
     def delete(self, service: str) -> bool:
         """Delete ``service``. Returns whether a slot was actually removed."""
@@ -255,7 +271,7 @@ class FileKeychain:
         except FileNotFoundError:
             return False
         except OSError as exc:
-            raise KeychainError(f"failed to delete credential slot {path}: {exc}") from exc
+            raise KeychainError(f"failed to delete credential slot {path}: {_reason(exc)}") from exc
         return True
 
 
