@@ -1,6 +1,6 @@
 """Data models for credentials and switch state.
 
-Credential payloads are moved between keychain slots verbatim as raw strings;
+Credential payloads are moved between slots verbatim as raw strings;
 these models exist only to inspect and validate them, never to re-serialise a
 payload that will be written back. Round-tripping through a model risks
 dropping fields that a future Claude Code release adds.

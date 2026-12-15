@@ -12,7 +12,7 @@ whichever one the user was not looking at.
 
 Two rules fall out of this, and they shape every module:
 
-1. Credentials are **moved** between keychain slots, never duplicated. At every
+1. Credentials are **moved** between slots, never duplicated. At every
    point in every operation, a given credential family occupies exactly one
    slot.
 2. Nothing in this codebase contacts the token endpoint. No refresh, no
@@ -56,7 +56,7 @@ have to agree:
 
 | State | Owner | Holds |
 | --- | --- | --- |
-| Keychain slot `Claude Code-credentials` | Claude Code | The live credential blob |
+| Live slot (`Claude Code-credentials`) | Claude Code | The live credential blob |
 | `~/.claude.json` (`oauthAccount`, `userID`) | Claude Code | The account identity |
 | `~/.config/claude-switch/state.json` | This tool | Which alias is live, and each account's identity |
 
@@ -65,7 +65,12 @@ outright, and it deliberately holds **no secrets** — only aliases, email
 addresses, organisation names, and the `oauthAccount` object needed to restore
 the identity.
 
-## Keychain slot layout
+## Slot layout
+
+The store addresses slots by service name. A `KeychainBackend` maps each name
+to storage. `default_backend()` picks `MacOsKeychain` on macOS and
+`FileKeychain` everywhere else, matching where Claude Code keeps its
+credentials.
 
 | Slot | Contents |
 | --- | --- |
@@ -82,6 +87,24 @@ NFC-normalised `CLAUDE_CONFIG_DIR` value, mirroring Claude Code's own
 
 The `claude-switch:` prefix keeps stash slots in a namespace Claude Code will
 never look in.
+
+`FileKeychain` maps the same names to files:
+
+| Slot | File |
+| --- | --- |
+| `Claude Code-credentials` | `~/.claude/.credentials.json`, the file Claude Code reads |
+| `claude-switch:<alias>` | `~/.config/claude-switch/stash/<alias>.json`, beside the state file |
+| a profile, from `profile_service(dir)` | `<dir>/.credentials.json` |
+
+The alias in a stash file name is percent-encoded, so every alias maps to one
+file directly inside the stash directory: no alias can name a path outside it,
+and no alias is rejected. A profile slot follows the resolved directory, not
+the literal string, and a profile that resolves to `~/.claude` is the live
+slot, so `import` refuses it.
+
+A file slot that exists but cannot be read raises `KeychainError`. It never
+reads as absent: the store treats an absent live slot as "logged out", and
+`switch` would then write over the account that was there.
 
 ## Ordering within a switch
 
@@ -147,6 +170,9 @@ a symlink planted at the destination is overwritten rather than followed.
 The suite runs entirely against `InMemoryKeychain` and `tmp_path`. No test
 touches the real login keychain or the user's own `~/.claude.json`.
 
+`FileKeychain` is tested against `tmp_path`, including a full adopt, stash and
+switch through the store.
+
 `MacOsKeychain` is the exception, and it is tested at the subprocess boundary
 rather than against a live keychain: the class always targets the user's
 default keychain, so a real test would write to the same store Claude Code
@@ -163,9 +189,12 @@ it.
 
 ## Known limitations
 
-- **macOS only.** The keychain backend shells out to `security`. The
-  `KeychainBackend` protocol is the seam a libsecret or Windows Credential
+- **macOS and Linux only.** Other platforms get `FileKeychain`, which is
+  correct only where Claude Code keeps credentials in `~/.claude/.credentials.json`.
+  The `KeychainBackend` protocol is the seam a libsecret or Windows Credential
   Manager backend would slot into.
+- **Linux credentials are plain files.** `FileKeychain` protects them with file
+  permissions only, as Claude Code does.
 - **`pgrep -x claude` is a heuristic.** It misses a session started under a
   different process name and cannot see one on another machine sharing the
   account.

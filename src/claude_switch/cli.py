@@ -21,7 +21,7 @@ def _fail(message: str) -> None:
 def cli(ctx: click.Context) -> None:
     """Switch between Claude Code subscription accounts.
 
-    Credentials are moved between macOS keychain slots, so switching needs no
+    Credentials are moved between credential slots, so switching needs no
     browser login. Enrol each account once with 'add', then use 'switch'.
     """
     if ctx.obj is None:

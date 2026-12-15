@@ -12,15 +12,14 @@ import pytest
 
 from claude_switch.config import ClaudeConfig
 from claude_switch.credsfile import CredentialsFile
-from claude_switch.keychain import InMemoryKeychain
-from claude_switch.state import StateFile, default_state_path
-from claude_switch.store import (
+from claude_switch.keychain import (
     LIVE_SERVICE,
-    AccountStore,
-    StoreError,
+    InMemoryKeychain,
     keychain_service_for_config_dir,
     stash_service,
 )
+from claude_switch.state import StateFile, default_state_path
+from claude_switch.store import AccountStore, StoreError
 from tests.factories import credential_payload, oauth_account
 
 
@@ -468,11 +467,11 @@ def test_list_on_an_empty_store_reports_nothing(store: AccountStore):
     assert available == {}
 
 
-def test_the_default_store_is_wired_to_the_real_keychain_and_config():
-    from claude_switch.keychain import MacOsKeychain
+def test_the_default_store_is_wired_to_the_platform_backend_and_config():
+    from claude_switch.keychain import default_backend
 
     store = AccountStore.default()
 
-    assert isinstance(store.keychain, MacOsKeychain)
+    assert type(store.keychain) is type(default_backend())
     assert store.config.path.name == ".claude.json"
     assert store.state.path == default_state_path()

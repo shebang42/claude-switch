@@ -1,15 +1,15 @@
 # claude-switch
 
-Switch between Claude Code subscription accounts on macOS without a browser
-login each time.
+Switch between Claude Code subscription accounts on macOS and Linux without a
+browser login each time.
 
-Claude Code stores one set of OAuth credentials in the macOS login keychain.
-Signing into a second account overwrites the first, so going back and forth
-between, say, a personal and a work subscription normally means a full
-`/login` round trip every time.
+Claude Code stores one set of OAuth credentials: in the login keychain on
+macOS, and in `~/.claude/.credentials.json` on Linux. Signing into a second
+account overwrites the first, so going back and forth between, say, a personal
+and a work subscription normally means a full `/login` round trip every time.
 
-`claude-switch` keeps each enrolled account in its own keychain slot and moves
-the credentials of the account you want into the slot Claude Code reads. No
+`claude-switch` keeps each enrolled account in its own slot and moves the
+credentials of the account you want into the slot Claude Code reads. No
 network call, no browser, no token exchange.
 
 ## Why moving, and not copying
@@ -25,7 +25,8 @@ exception is `export`, which copies by definition and says so before it runs.
 
 ## Requirements
 
-- macOS (the tool drives the `security` CLI against the login keychain)
+- macOS (the tool drives the `security` CLI against the login keychain), or
+  Linux (the tool moves owner-only credential files)
 - Python 3.13 or newer
 - Claude Code installed and on `PATH`
 
@@ -70,9 +71,11 @@ profile, enrol it without logging in at all:
 claude-switch import work --from ~/.claude-work
 ```
 
-Pass the `CLAUDE_CONFIG_DIR` value exactly as you set it. Claude Code derives
-the keychain entry name from a hash of that literal string, so `~/.claude-work`
-and `/Users/you/.claude-work` are two different entries.
+Pass the `CLAUDE_CONFIG_DIR` value exactly as you set it. On macOS, Claude
+Code derives the keychain entry name from a hash of that literal string, so
+`~/.claude-work` and `/Users/you/.claude-work` are two different entries. On
+Linux the profile's credentials are the file `.credentials.json` inside that
+directory, so either spelling works.
 
 ## Commands
 
@@ -90,12 +93,24 @@ and `/Users/you/.claude-work` are two different entries.
 ## How it works
 
 Three things have to stay in step for Claude Code to believe it is a given
-account: the keychain payload, the `oauthAccount` identity in `~/.claude.json`,
-and this tool's own record of which alias is live.
+account: the credential payload, the `oauthAccount` identity in
+`~/.claude.json`, and this tool's own record of which alias is live.
+
+Where the credential slots are:
+
+| Slot | macOS | Linux |
+| --- | --- | --- |
+| live (what Claude Code reads) | keychain entry `Claude Code-credentials` | `~/.claude/.credentials.json` |
+| stashed account `ALIAS` | keychain entry `claude-switch:ALIAS` | `~/.config/claude-switch/stash/ALIAS.json` |
+| `CLAUDE_CONFIG_DIR` profile | keychain entry `Claude Code-credentials-<hash>` | `DIR/.credentials.json` |
+
+On Linux every file is written atomically and owner-only (`0600`, the stash
+directory `0700`). This is the same protection Claude Code itself gives its
+credentials file there.
 
 ```mermaid
 flowchart LR
-    subgraph keychain["macOS login keychain"]
+    subgraph keychain["credential slots (keychain on macOS, files on Linux)"]
         live["Claude Code-credentials<br/>(the slot Claude Code reads)"]
         stash1["claude-switch:personal"]
         stash2["claude-switch:work"]
@@ -131,7 +146,8 @@ overrides this, and you own the consequences.
 rather than moves. Afterwards the file and the keychain hold the same
 single-use refresh token, and refreshing either one revokes the other. Use it
 to hand an account to an environment with no keychain, then stop using the
-other copy. The command explains this and asks for confirmation before it
+other copy. On Linux the live slot already is `~/.claude/.credentials.json`, so
+`export` is only useful there with `--to` another path. The command explains this and asks for confirmation before it
 writes.
 
 **Presence is not validity.** `status` reports what is stored, not what the
@@ -149,13 +165,14 @@ uv run mypy
 ```
 
 The suite runs entirely against an in-memory keychain and `tmp_path`. No test
-touches the real login keychain or your own `~/.claude.json`.
+touches the real login keychain, your own credentials file or your own
+`~/.claude.json`.
 
 ```
 src/claude_switch/
   cli.py         Click commands
   store.py       AccountStore, the move-not-copy orchestration
-  keychain.py    KeychainBackend protocol, macOS and in-memory backends
+  keychain.py    KeychainBackend protocol, macOS, file and in-memory backends
   config.py      ~/.claude.json
   state.py       the alias registry
   credsfile.py   .credentials.json
@@ -164,7 +181,7 @@ src/claude_switch/
 ```
 
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) covers the ordering rules inside a
-switch, the keychain slot layout, and why none of this ever calls the token
+switch, the slot layout, and why none of this ever calls the token
 endpoint. Read it before changing anything in `store.py`.
 
 ## License

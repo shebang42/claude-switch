@@ -12,8 +12,8 @@ import pytest
 from click.testing import CliRunner
 
 from claude_switch.cli import cli
-from claude_switch.keychain import InMemoryKeychain
-from claude_switch.store import LIVE_SERVICE, AccountStore, stash_service
+from claude_switch.keychain import LIVE_SERVICE, InMemoryKeychain, stash_service
+from claude_switch.store import AccountStore
 from tests.factories import credential_payload, oauth_account
 
 
@@ -202,7 +202,7 @@ def test_remove_rejects_an_unknown_alias(invoke, two_accounts):
 
 
 def test_import_reports_what_it_enrolled(invoke, store: AccountStore, keychain, tmp_path: Path):
-    from claude_switch.store import keychain_service_for_config_dir
+    from claude_switch.keychain import keychain_service_for_config_dir
 
     profile = tmp_path / "work-profile"
     profile.mkdir()
