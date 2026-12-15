@@ -126,6 +126,8 @@ class AccountStore:
             raise StoreError(
                 f"no stored credentials for '{alias}'; re-enrol it with 'claude-switch add {alias}'"
             )
+        # The identity is written after the move; find a broken config first.
+        self.config.check()
 
         outgoing = self.live_credentials()
         if outgoing is not None:
@@ -300,6 +302,7 @@ class AccountStore:
         payload = self.keychain.read(stash_service(alias))
         if payload is None:
             raise StoreError(f"no stored credentials to restore for '{alias}'")
+        self.config.check()
         self.keychain.write(LIVE_SERVICE, payload)
         self.keychain.delete(stash_service(alias))
         state = self.state.load()

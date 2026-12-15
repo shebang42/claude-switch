@@ -119,6 +119,8 @@ sequenceDiagram
 
     S->>K: read stash(target)
     Note over S: Abort here if absent, before anything moves.
+    S->>C: check ~/.claude.json is usable
+    Note over S: Abort here if broken, before anything moves.
     S->>K: write stash(current), outgoing payload
     S->>K: write LIVE, incoming payload
     S->>K: delete stash(target)

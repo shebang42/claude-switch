@@ -42,6 +42,15 @@ class ClaudeConfig:
             raise ConfigError(f"{self.path} does not contain a JSON object")
         return data
 
+    def check(self) -> None:
+        """Raise when the file is present but unusable.
+
+        Raises:
+            ConfigError: When the file is not valid JSON or not a JSON object.
+            OSError: When the file cannot be read.
+        """
+        self._load()
+
     def read_oauth_account(self) -> dict[str, Any] | None:
         """The stored ``oauthAccount`` object, or None when absent."""
         value = self._load().get("oauthAccount")

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from claude_switch.config import ClaudeConfig
+from claude_switch.config import ClaudeConfig, ConfigError
 from claude_switch.credsfile import CredentialsFile
 from claude_switch.keychain import (
     LIVE_SERVICE,
@@ -475,3 +475,44 @@ def test_the_default_store_is_wired_to_the_platform_backend_and_config():
     assert type(store.keychain) is type(default_backend())
     assert store.config.path.name == ".claude.json"
     assert store.state.path == default_state_path()
+
+
+# --- a broken .claude.json is found before anything moves -----------------
+
+
+def test_a_logged_out_switch_with_a_broken_config_moves_nothing(
+    enrolled: AccountStore, keychain: InMemoryKeychain
+):
+    enrolled.stash_live()
+    before = keychain.items()
+    enrolled.config.path.write_text("{broken")
+
+    with pytest.raises(ConfigError):
+        enrolled.switch("work")
+
+    assert keychain.items() == before
+    assert LIVE_SERVICE not in keychain.items()
+    assert enrolled.state.load().current_alias is None
+
+
+def test_a_restore_with_a_broken_config_moves_nothing(
+    enrolled: AccountStore, keychain: InMemoryKeychain
+):
+    enrolled.stash_live()
+    before = keychain.items()
+    enrolled.config.path.write_text("[]")
+
+    with pytest.raises(ConfigError):
+        enrolled.restore_live("personal")
+
+    assert keychain.items() == before
+
+
+def test_a_logged_out_switch_with_a_valid_config_still_goes_through(
+    enrolled: AccountStore, keychain: InMemoryKeychain
+):
+    enrolled.stash_live()
+    enrolled.switch("work")
+    assert keychain.items()[LIVE_SERVICE] == credential_payload(access_token="work-token")
+    assert sorted(live_families(keychain)) == ["personal-token", "work-token"]
+    assert enrolled.state.load().current_alias == "work"
