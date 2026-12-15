@@ -445,3 +445,26 @@ def test_a_bug_still_surfaces_as_an_exception(invoke, store: AccountStore, monke
     monkeypatch.setattr(store, "live_credentials", broken)
     result = invoke("status")
     assert isinstance(result.exception, RuntimeError)
+
+
+@pytest.mark.parametrize(
+    ("content", "fragment"),
+    [("{not json", "is not valid JSON"), ("[1, 2]", "does not contain a JSON object")],
+)
+def test_a_broken_claude_json_is_an_error_message(
+    invoke, store: AccountStore, keychain: InMemoryKeychain, content: str, fragment: str
+):
+    keychain.write(LIVE_SERVICE, credential_payload())
+    store.config.path.write_text(content)
+
+    result = invoke("adopt", "private")
+
+    _assert_clean_error(result, fragment)
+    assert store.state.load().accounts == {}
+
+
+def test_a_valid_claude_json_still_adopts(invoke, keychain: InMemoryKeychain):
+    keychain.write(LIVE_SERVICE, credential_payload())
+    result = invoke("adopt", "private")
+    assert result.exit_code == 0
+    assert "Adopted 'private'" in result.output

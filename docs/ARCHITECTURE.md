@@ -152,7 +152,8 @@ write would look like a successful move while destroying the credential.
 
 **Storage failures are errors, not tracebacks.** The CLI group catches
 `KeychainError` and `OSError` (a slot, the state file, `~/.claude.json` or an
-export destination that cannot be read or written) and exits 1 with
+export destination that cannot be read or written) and `ConfigError` (a
+`~/.claude.json` that is not a JSON object), and exits 1 with
 `Error: <reason>`. Every other exception still propagates, since it is a bug.
 
 ## Durability
