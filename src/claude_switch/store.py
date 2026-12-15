@@ -6,20 +6,23 @@ entire token family server-side, including an access token that has not yet
 expired. A copied credential family is therefore not a backup; it is a
 landmine that dies the moment the other copy refreshes.
 
-Every operation here consequently MOVES credentials between keychain slots and
-never duplicates them, and nothing in this module ever contacts the token
-endpoint. The live slot is the one Claude Code reads; every other enrolled
-account sits in its own stash slot.
+Every operation here consequently MOVES credentials between slots of the
+credential backend and never duplicates them, and nothing in this module ever
+contacts the token endpoint. The live slot is the one Claude Code reads; every
+other enrolled account sits in its own stash slot.
 """
 
-import hashlib
-import unicodedata
 from collections.abc import Callable
 from pathlib import Path
 
 from claude_switch.config import ClaudeConfig
 from claude_switch.credsfile import CredentialsFile
-from claude_switch.keychain import KeychainBackend, MacOsKeychain
+from claude_switch.keychain import (
+    LIVE_SERVICE,
+    KeychainBackend,
+    default_backend,
+    stash_service,
+)
 from claude_switch.models import (
     AccountRecord,
     CredentialBlob,
@@ -29,38 +32,9 @@ from claude_switch.models import (
 from claude_switch.process import running_sessions
 from claude_switch.state import StateFile, default_state_path
 
-# The service name Claude Code reads when CLAUDE_CONFIG_DIR is unset.
-LIVE_SERVICE = "Claude Code-credentials"
-
-_STASH_PREFIX = "claude-switch:"
-
 
 class StoreError(RuntimeError):
     """Raised when an operation would be unsafe or is not possible."""
-
-
-def stash_service(alias: str) -> str:
-    """Keychain service name holding the credentials of a non-live account."""
-    return f"{_STASH_PREFIX}{alias}"
-
-
-def keychain_service_for_config_dir(config_dir: str | None) -> str:
-    """Keychain service name Claude Code uses for a given CLAUDE_CONFIG_DIR.
-
-    Mirrors ``getMacOsKeychainStorageServiceName``: the suffix is the first
-    eight hex characters of the SHA-256 of the environment variable's raw,
-    NFC-normalised string, and is omitted entirely when the variable is unset.
-    The hash covers the literal value, so "~/.claude-temp" and
-    "/Users/you/.claude-temp" do not resolve to the same entry.
-
-    Args:
-        config_dir: The ``CLAUDE_CONFIG_DIR`` value, or None when unset.
-    """
-    if config_dir is None:
-        return LIVE_SERVICE
-    normalised = unicodedata.normalize("NFC", config_dir)
-    digest = hashlib.sha256(normalised.encode("utf-8")).hexdigest()[:8]
-    return f"{LIVE_SERVICE}-{digest}"
 
 
 class AccountStore:
@@ -88,9 +62,9 @@ class AccountStore:
 
     @classmethod
     def default(cls) -> "AccountStore":
-        """Build a store wired to the real keychain and the user's config."""
+        """Build a store wired to this platform's credential backend and config."""
         return cls(
-            keychain=MacOsKeychain(),
+            keychain=default_backend(),
             state=StateFile(default_state_path()),
             config=ClaudeConfig(Path.home() / ".claude.json"),
         )
@@ -152,6 +126,8 @@ class AccountStore:
             raise StoreError(
                 f"no stored credentials for '{alias}'; re-enrol it with 'claude-switch add {alias}'"
             )
+        # The identity is written after the move; find a broken config first.
+        self.config.check()
 
         outgoing = self.live_credentials()
         if outgoing is not None:
@@ -179,7 +155,7 @@ class AccountStore:
     def import_profile(self, alias: str, config_dir: str, force: bool = False) -> AccountRecord:
         """Enrol the account belonging to an existing ``CLAUDE_CONFIG_DIR`` profile.
 
-        Moves that profile's credentials out of its own keychain slot and into
+        Moves that profile's credentials out of its own slot and into
         ``alias``'s stash, taking the account identity from the profile's own
         ``.claude.json``. Costs no browser login. The live slot is untouched.
 
@@ -201,7 +177,7 @@ class AccountStore:
         if alias in state.accounts:
             raise StoreError(f"alias '{alias}' is already enrolled")
 
-        source = keychain_service_for_config_dir(config_dir)
+        source = self.keychain.profile_service(config_dir)
         if source == LIVE_SERVICE:
             raise StoreError(
                 f"'{config_dir}' is the default profile, whose credentials are already live; "
@@ -210,7 +186,7 @@ class AccountStore:
         payload = self.keychain.read(source)
         if payload is None:
             raise StoreError(
-                f"no credentials stored for '{config_dir}' (keychain entry '{source}'); "
+                f"no credentials stored for '{config_dir}' (slot '{source}'); "
                 f"that profile is logged out, so enrol it with 'claude-switch add {alias}'"
             )
 
@@ -326,6 +302,7 @@ class AccountStore:
         payload = self.keychain.read(stash_service(alias))
         if payload is None:
             raise StoreError(f"no stored credentials to restore for '{alias}'")
+        self.config.check()
         self.keychain.write(LIVE_SERVICE, payload)
         self.keychain.delete(stash_service(alias))
         state = self.state.load()

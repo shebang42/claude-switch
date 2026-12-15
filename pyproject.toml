@@ -1,18 +1,19 @@
 [project]
 name = "claude-switch"
 version = "0.1.0"
-description = "Switch between Claude Code subscription accounts by moving credentials between keychain slots"
+description = "Switch between Claude Code subscription accounts by moving credentials between slots"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "shebang42", email = "git-commits@sudo-it.nl" }]
-keywords = ["claude", "claude-code", "keychain", "credentials", "macos", "cli"]
+keywords = ["claude", "claude-code", "keychain", "credentials", "macos", "linux", "cli"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
     "Operating System :: MacOS :: MacOS X",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.13",
     "Programming Language :: Python :: 3.14",

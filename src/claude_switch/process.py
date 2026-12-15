@@ -2,7 +2,7 @@
 
 Swapping credentials underneath a live session is unsafe. Claude Code memoises
 the OAuth tokens per process and writes refreshed tokens back to the live
-keychain slot, so a session started under one account can overwrite whichever
+credential slot, so a session started under one account can overwrite whichever
 account was swapped in behind it.
 """
 

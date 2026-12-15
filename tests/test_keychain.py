@@ -140,3 +140,13 @@ def test_the_in_memory_double_round_trips_and_records_operations():
 def test_the_in_memory_double_also_refuses_an_empty_payload():
     with pytest.raises(KeychainError):
         InMemoryKeychain().write("a", "")
+
+
+def test_a_profile_slot_uses_claude_codes_hashed_service_name():
+    from claude_switch.keychain import keychain_service_for_config_dir
+
+    keychain = MacOsKeychain("tester")
+    assert keychain.profile_service("~/.claude-work") == keychain_service_for_config_dir(
+        "~/.claude-work"
+    )
+    assert keychain.profile_service(None) == "Claude Code-credentials"

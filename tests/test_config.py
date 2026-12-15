@@ -87,3 +87,18 @@ def test_a_non_object_oauth_account_reads_as_absent(tmp_path: Path):
     config = ClaudeConfig(path)
     assert config.read_oauth_account() is None
     assert config.read_user_id() is None
+
+
+def test_check_accepts_a_missing_or_valid_file(tmp_path: Path):
+    ClaudeConfig(tmp_path / "absent.json").check()
+    path = tmp_path / ".claude.json"
+    path.write_text('{"userID": "u"}')
+    ClaudeConfig(path).check()
+
+
+@pytest.mark.parametrize("content", ["{broken", "[]", '"text"'])
+def test_check_rejects_a_file_that_is_not_a_json_object(tmp_path: Path, content: str):
+    path = tmp_path / ".claude.json"
+    path.write_text(content)
+    with pytest.raises(ConfigError):
+        ClaudeConfig(path).check()
